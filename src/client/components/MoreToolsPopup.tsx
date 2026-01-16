@@ -11,6 +11,7 @@ import { BlogConfig } from '../types/blog-config'
 
 export function MoreToolsPopup(props: MoreToolsPopupProps) {
     const [tidyMediaFinished, setTidyMediaFinished] = React.useState(false)
+    const [tidyMediaStarted, setTidyMediaStarted] = React.useState(false)
     const [imgUpdate, setImgUpdate] = React.useState(0)
     const [resourceTestTriggered, setResourceTestTriggered] = React.useState(false)
     const [resourceTestRes, setResourceTestRes] = React.useState<ResourceTestResult | null>(null)
@@ -19,6 +20,9 @@ export function MoreToolsPopup(props: MoreToolsPopupProps) {
 
     const testResourceNameMap = {
         'yad': 'yad (Yet Another Dialog)',
+        'dolphin(flatpak)': 'Dolphin file browser (flatpak version)',
+        'xclip': 'xclip (Linux clipboard access)',
+        'wmctrl' : 'wmctrl (Linux X11 window management)',
         'powershell': 'Powershell 7',
         'image magick': 'Image Magick',
         'pannellum': 'Pannellum',
@@ -38,6 +42,12 @@ export function MoreToolsPopup(props: MoreToolsPopupProps) {
     } else {
         // windows does not need yad
         delete testResourceNameMap['yad']
+        // windows does not need dolphin
+        delete testResourceNameMap['dolphin(flatpak)']
+        // windows does not need xclip
+        delete testResourceNameMap['xclip']
+        // windows does not need wmctrl
+        delete testResourceNameMap['wmctrl']
     }
     let testResourceExtraDescription = {
         'aws creds': 'Run \"aws configure\" in a CMD window, and provide the access tokens received from Alan. ' +
@@ -176,7 +186,7 @@ export function MoreToolsPopup(props: MoreToolsPopupProps) {
                                 setResourceTestTriggered(true)
                                 testResources().then(v => setResourceTestRes(v))
                             }}>
-                                Search for Missing Resources
+                                Verify Required Software Resources
                             </button>
                         </div>
                     }
@@ -215,11 +225,12 @@ export function MoreToolsPopup(props: MoreToolsPopupProps) {
                     <div className='input-row'>
                         <div style={{display: 'flex', flexDirection: 'row', alignItems: 'center'}}>
                             <button style={{marginBottom: 0}} onClick={() => {
+                                    setTidyMediaStarted(true)
                                     cleanupMedia(getAllReferencedMedia(props.pages)).then(() => {
                                         setTidyMediaFinished(true)
                                     })
                                 }}
-                                disabled={tidyMediaFinished}>
+                                disabled={tidyMediaStarted}>
                                 Tidy media folder
                             </button>
                             {tidyMediaFinished && <FaRegCircleCheck style={{color: 'green', marginLeft: '5px'}}/>}

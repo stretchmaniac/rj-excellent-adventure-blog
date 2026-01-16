@@ -287,30 +287,78 @@ app.get('/preview', cors(corsOptions), function(req, res){
 
 app.get('/test-resources', cors(corsOptions), function(req, res){
     const found = []
-    const missing = ['yad', 'pannellum', 'powershell', 'image magick', 'hugin', 'python', 'pillow', 'numpy', 'open sans', 'lora', 'rock salt', 'aws', 'aws creds']
+    const missing = ['yad','dolphin(flatpak)','xclip', 'wmctrl', 'pannellum', 'powershell', 'image magick', 'hugin', 'python', 'pillow', 'numpy', 'open sans', 'lora', 'rock salt', 'aws', 'aws creds']
     // test for powershell 7
     try {
         if(!isLinux){
             // linux does need powershell 7
             spawnSync('pwsh', ['-version'])
             found.push('powershell')
-        }
-        missing.splice(missing.indexOf('powershell'), 1)
+            missing.splice(missing.indexOf('powershell'), 1)
+       } else {
+           missing.splice(missing.indexOf('powershell'), 1)
+       }
     }
     catch(e) { }
+    // Linux uses yad for folder browsing
     try {
         if(isLinux){
             const res = spawnSync('yad', ['--version'], { encoding: 'utf-8' })
             if(res.stdout.match(/GTK/g)){
                 found.push('yad')
+                missing.splice(missing.indexOf('yad'), 1)
             }
+        } else {
+            missing.splice(missing.indexOf('yad'), 1)
         }
-        missing.splice(missing.indexOf('yad'), 1)
+ 
+    }
+    catch(e) { }
+    // Linux is using Dolphin flatpak for image browsing (through a python app)
+    try {
+        if(isLinux){
+            const res = spawnSync('flatpak', ['run','org.kde.dolphin','--version'], { encoding: 'utf-8' })
+            if(res.stdout.match(/dolphin /g)){
+                found.push('dolphin(flatpak)')
+                missing.splice(missing.indexOf('dolphin(flatpak)'), 1)           
+            }
+        } else {
+            missing.splice(missing.indexOf('dolphin(flatpak)'), 1)
+        }
+ 
+    }
+    catch(e) { }
+    // Linux uses xclip for clipboard access (through a python app)
+    try {
+        if(isLinux){
+            const res = spawnSync('xclip', ['-help'], { encoding: 'utf-8' })
+            if(res.stderr.match(/Usage: xclip/g)){
+                found.push('xclip')
+                missing.splice(missing.indexOf('xclip'), 1)
+            }
+        } else {
+            missing.splice(missing.indexOf('xclip'), 1)
+        }
+ 
+    }
+    catch(e) { }
+    // Linux uses wmctrl under X11 for window management and control (through a python app)
+    try {
+        if(isLinux){
+            const res = spawnSync('wmctrl', ['--help'], { encoding: 'utf-8' })
+            if(res.stdout.match(/Usage: wmctrl/g)){
+                found.push('wmctrl')
+                missing.splice(missing.indexOf('wmctrl'), 1)
+            }
+        } else {
+            missing.splice(missing.indexOf('wmctrl'), 1)
+        }
+ 
     }
     catch(e) { }
     // test for image magick
     try {
-        const res = spawnSync(isLinux ? 'convert' : 'magick', ['-version'], { encoding: 'utf-8' })
+        const res = spawnSync('magick', ['-version'], { encoding: 'utf-8' })
         if(res.stdout.match(/Version/g)){
             found.push('image magick')
             missing.splice(missing.indexOf('image magick'), 1)
@@ -421,7 +469,7 @@ app.post('/media-cleanup', cors(corsOptions), function(req, res){
         res.send(JSON.stringify({success: true}))
         return
     }
-
+    console.log('Start Media Cleanup:')
     // get referenced file names from request body
     const referencedMedia = JSON.parse(req.body).referencedMedia
     const referencedImageUUIDs = referencedMedia.filter(r => r.type === 'IMAGE').map(r => {
@@ -464,7 +512,7 @@ app.post('/media-cleanup', cors(corsOptions), function(req, res){
             fs.rmSync(rootDir + '/media/' + f, {recursive: true, force: true})
         }
     }
-
+    console.log('End Media Cleanup:')
     res.send(JSON.stringify({success: true}))
 })
 
@@ -583,7 +631,7 @@ app.post('/copy-resource', cors(corsOptions), function(req, res){
                 const dest = renameQ ? 
                     rootDir + '/' + targetFolder + '/' + rename + '_' + sizeName + '.' + ext :
                     rootDir + '/' + targetFolder + '/' + name + '_' + uuid + '_' + sizeName + '.' + ext
-                spawn(isLinux ? 'convert' : 'magick', [
+                spawn('magick', [
                     rootDir + '/' + newPath, 
                     // Without -auto-orient, images with rotation metadata (e.g. in exif orientation)
                     // are resized according to their native buffer orientation. This 
@@ -827,26 +875,26 @@ app.get('/choose-files', cors(corsOptions), function(req, res){
     // that spaces are accounted for in cachedChooseFileDirectory.
     //
     // See https://stackoverflow.com/questions/48014957/quotes-in-node-js-spawn-arguments
+ 
     const child = isLinux ? 
-        spawnSync('yad', [
-            '--file',
-            ...(multiple ? ['--multiple'] : []),
-            '--maximized',
-            '--add-preview',
-            '--large-preview',
-            `--filename="${cachedChooseFileDirectory}"`,
-            '--separator="\\n"'
-        ], { encoding: 'utf-8', shell: true }) :
-        spawnSync('pwsh.exe', ['-Command', './src/server/openFile.ps1', '' + (multiple ? 1 : 0)], {
+            spawnSync('python3', [
+                './src/server/PasteNSort.py', 
+                `"${cachedChooseFileDirectory}"`
+                ], { encoding: 'utf-8', shell: true }) :
+           spawnSync('pwsh.exe', ['-Command', './src/server/openFile.ps1', '' + (multiple ? 1 : 0)], {
             encoding: 'utf-8',
             shell: 'pwsh.exe'
-        })
-
-    const result = child.stdout.trim()
+            })
+    
+    let result = child.stdout.trim()
     if(result !== '' && isLinux){
         // save the folder as cachedChooseFileDirectory
         const chosenFile = result.split('\n')[0]
         cachedChooseFileDirectory = chosenFile.substring(0, chosenFile.lastIndexOf('/'))
+        // force a single file selection
+        if (!multiple) {
+            result = result.split('\n')[0]
+        }
     }
 
     res.type('txt')
